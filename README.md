@@ -15,7 +15,7 @@ A modern, responsive digital financial record-keeping system designed for women'
 - **Storage Modes**: Runs immediately in **Local Storage Development Mode** with realistic Mahila Shakti SHG demo data, or connects to **Firebase (Auth, Cloud Firestore, Storage)** via `.env` or Settings.
 
 ## Running Locally
-1. Install Node.js LTS (v18+ or v20+).
+1. Install Node.js LTS (v18+ or v20+)..
 2. Install dependencies:
    ```bash
    npm install

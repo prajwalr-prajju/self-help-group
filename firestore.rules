@@ -1,0 +1,108 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && userDoc().role == role;
+    }
+
+    function belongsToGroup(groupId) {
+      return isSignedIn() && userDoc().groupId == groupId;
+    }
+
+    function isLeaderOfGroup(groupId) {
+      return hasRole('leader') && belongsToGroup(groupId);
+    }
+
+    function isAuthorizedViewer(groupId) {
+      return belongsToGroup(groupId) && (hasRole('leader') || hasRole('supervisor'));
+    }
+
+    function isOwnMemberRecord(groupId, memberId) {
+      return belongsToGroup(groupId) && hasRole('member') && userDoc().memberId == memberId;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isLeaderOfGroup(resource.data.groupId));
+      allow create: if isSignedIn() && (request.auth.uid == userId || isLeaderOfGroup(request.resource.data.groupId));
+      allow update: if isSignedIn() && (request.auth.uid == userId || isLeaderOfGroup(resource.data.groupId));
+      allow delete: if isLeaderOfGroup(resource.data.groupId);
+    }
+
+    match /groups/{groupId} {
+      allow read: if belongsToGroup(groupId);
+      allow create, update: if isLeaderOfGroup(groupId);
+      allow delete: if false;
+    }
+
+    match /members/{docId} {
+      allow read: if isAuthorizedViewer(resource.data.groupId) || isOwnMemberRecord(resource.data.groupId, docId);
+      allow create, update: if isLeaderOfGroup(request.resource.data.groupId);
+      allow delete: if false;
+    }
+
+    match /savings/{docId} {
+      allow read: if isAuthorizedViewer(resource.data.groupId) || isOwnMemberRecord(resource.data.groupId, resource.data.memberId);
+      allow create, update: if isLeaderOfGroup(request.resource.data.groupId);
+      allow delete: if false;
+    }
+
+    match /loans/{docId} {
+      allow read: if isAuthorizedViewer(resource.data.groupId) || isOwnMemberRecord(resource.data.groupId, resource.data.memberId);
+      allow create: if isLeaderOfGroup(request.resource.data.groupId) || isOwnMemberRecord(request.resource.data.groupId, request.resource.data.memberId);
+      allow update: if isLeaderOfGroup(request.resource.data.groupId);
+      allow delete: if false;
+    }
+
+    match /repayments/{docId} {
+      allow read: if isAuthorizedViewer(resource.data.groupId) || isOwnMemberRecord(resource.data.groupId, resource.data.memberId);
+      allow create, update: if isLeaderOfGroup(request.resource.data.groupId);
+      allow delete: if false;
+    }
+
+    match /meetings/{docId} {
+      allow read: if belongsToGroup(resource.data.groupId);
+      allow create, update: if isLeaderOfGroup(request.resource.data.groupId);
+      allow delete: if false;
+    }
+
+    match /attendance/{docId} {
+      allow read: if belongsToGroup(resource.data.groupId);
+      allow create, update: if isLeaderOfGroup(request.resource.data.groupId);
+      allow delete: if false;
+    }
+
+    match /transactions/{docId} {
+      allow read: if isAuthorizedViewer(resource.data.groupId) || isOwnMemberRecord(resource.data.groupId, resource.data.memberId);
+      allow create, update: if isLeaderOfGroup(request.resource.data.groupId);
+      // Maintain strict audit trail: confirmed transactions are reversed, never permanently deleted
+      allow delete: if false;
+    }
+
+    match /ledgerEntries/{docId} {
+      allow read: if isAuthorizedViewer(resource.data.groupId) || isOwnMemberRecord(resource.data.groupId, resource.data.memberId);
+      allow create, update: if isLeaderOfGroup(request.resource.data.groupId);
+      allow delete: if false;
+    }
+
+    match /documents/{docId} {
+      allow read: if isAuthorizedViewer(resource.data.groupId)
+        || (belongsToGroup(resource.data.groupId) && hasRole('member') &&
+           (resource.data.memberId == userDoc().memberId || resource.data.category in ['Group registration documents', 'Meeting records']));
+      allow create, update, delete: if isLeaderOfGroup(resource.data.groupId);
+    }
+
+    match /notifications/{docId} {
+      allow read: if belongsToGroup(resource.data.groupId);
+      allow create, update: if belongsToGroup(request.resource.data.groupId);
+      allow delete: if isLeaderOfGroup(resource.data.groupId);
+    }
+  }
+}
